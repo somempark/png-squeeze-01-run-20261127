@@ -649,12 +649,15 @@ function squeezeDeflate(data, opts = {}) {
         chain++;
         if (bestLen < maxLen && data[j + bestLen] !== data[i + bestLen]) { j = prev[j]; continue; }
         let len = 0;
-        while (len < maxLen && data[j + len] === data[i + len]) {
-          len++;
-          if (len >= maxLen) break;
-          if (((i + len) & 3) === 0 && ((j + len) & 3) === 0 && len + 4 <= maxLen) {
-            if (words[(i + len) >>> 2] === words[(j + len) >>> 2]) { len += 4; continue; }
+        if (((i - j) & 3) === 0) {
+          while (len < maxLen && data[j + len] === data[i + len]) {
+            len++;
+            if (((i + len) & 3) === 0) break;
           }
+          while (len + 4 <= maxLen && words[(i + len) >>> 2] === words[(j + len) >>> 2]) len += 4;
+          while (len < maxLen && data[j + len] === data[i + len]) len++;
+        } else {
+          while (len < maxLen && data[j + len] === data[i + len]) len++;
         }
         if (len > bestLen) {
           if (fCnt < MAXCAND) { fLen[fCnt] = len; fDist[fCnt] = i - j; fCnt++; }
@@ -886,7 +889,7 @@ function squeezeDeflate(data, opts = {}) {
 const Z6 = { level: 6, memLevel: 8 };
 
 function deflateBest(data: Uint8Array): Uint8Array {
-  const mine = squeezeDeflate(data, { blockSize: 262144, maxChain: 512, iterations: 2 }).bytes;
+  const mine = squeezeDeflate(data, { blockSize: 262144, maxChain: 128, iterations: 1, goodChain: 192, niceChain: 48 }).bytes;
   const z = deflateSync(data, Z6);
   return z.length < mine.length ? z : mine;
 }
@@ -896,7 +899,7 @@ function deflateBest(data: Uint8Array): Uint8Array {
 // the winner written with `deflateBest`.
 // ---------------------------------------------------------------------------
 
-const SCREEN = { level: 6, memLevel: 8, strategy: zlibConstants.Z_DEFAULT_STRATEGY };
+const SCREEN = { level: 4, memLevel: 8, strategy: zlibConstants.Z_DEFAULT_STRATEGY };
 
 function chunkBytes(form: Form): number {
   return (form.plte === null ? 0 : 12 + form.plte.length) + (form.trns === null ? 0 : 12 + form.trns.length);
